@@ -7,6 +7,10 @@ e este projeto adere a [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
+### Added
+- Modo HTTP remoto: `MCP_BR_TRANSPORT=streamable-http` (com `MCP_BR_HOST`/`MCP_BR_PORT`, stateless) serve o MCP por HTTP; stdio continua o padrão. Nesse modo as chaves do Mercado Livre vêm só dos headers de cada requisição (`X-ML-Client-Id` + `X-ML-Client-Secret` via `client_credentials`, ou `X-ML-Access-Token`); env e token file nunca são usados, então o token de uma pessoa nunca atende outra (#90).
+- Pasta `plugin/` sem código para o diretório de plugins do Claude: aponta para o servidor hospedado e pede as chaves de cada usuário via `userConfig`; `Dockerfile` do servidor hospedado (#90).
+
 ### Changed
 - **Breaking:** `ml_buscar_anuncios`/`ml_detalhe_anuncio` usam a API oficial do Mercado Livre. Exigem `MCP_BR_ML_ACCESS_TOKEN` (ou client id/secret/refresh); sem token retornam `{"status":"requer_token", passos}` em vez de lista vazia. O scraping com UA Googlebot não é mais usado (#77).
 

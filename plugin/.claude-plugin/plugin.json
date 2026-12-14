@@ -1,0 +1,46 @@
+{
+  "name": "mcp-brazil-marketplaces",
+  "version": "0.4.0",
+  "description": "Search public listings on OLX Brasil, Mercado Livre and Zoom/Buscapé from Claude, through a hosted MCP server. Mercado Livre uses your own app keys.",
+  "author": {
+    "name": "Rodrigo Gonçalves"
+  },
+  "homepage": "https://github.com/rodrigopg/mcp-brazil-marketplaces",
+  "repository": "https://github.com/rodrigopg/mcp-brazil-marketplaces",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://github.com/rodrigopg/mcp-brazil-marketplaces/blob/main/plugin/PRIVACY.md",
+  "icon": ".claude-plugin/icon.png",
+  "keywords": [
+    "mcp",
+    "olx",
+    "mercado-livre",
+    "buscape",
+    "marketplace",
+    "brazil"
+  ],
+  "userConfig": {
+    "ml_client_id": {
+      "type": "string",
+      "title": "Mercado Livre Client ID",
+      "description": "Client ID of your own app at developers.mercadolivre.com.br. Optional: without it, only the Mercado Livre tools are unavailable.",
+      "required": false
+    },
+    "ml_client_secret": {
+      "type": "string",
+      "title": "Mercado Livre Client Secret",
+      "description": "Client Secret of the same app.",
+      "sensitive": true,
+      "required": false
+    }
+  },
+  "mcpServers": {
+    "marketplaces-br": {
+      "type": "http",
+      "url": "https://oracle-ctmz.tail0cf379.ts.net/marketplaces-br/mcp",
+      "headers": {
+        "X-ML-Client-Id": "${user_config.ml_client_id}",
+        "X-ML-Client-Secret": "${user_config.ml_client_secret}"
+      }
+    }
+  }
+}

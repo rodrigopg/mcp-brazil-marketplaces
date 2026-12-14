@@ -710,6 +710,59 @@ class TestMlToken:
         assert r["garantia"].startswith("Garantia") and r["descricao"] == "Unidade importada"
         assert r["modelo_alfanumerico"] == "MW2U3LL/A" and r["imagens"]
 
+    @pytest.mark.asyncio
+    async def test_http_mode_uses_request_keys_never_env(self, monkeypatch):
+        import httpx
+
+        from mcp_brazil_marketplaces import server
+
+        monkeypatch.setenv("MCP_BR_ML_ACCESS_TOKEN", "dono-do-servidor")
+        monkeypatch.setattr(server, "_ML_APP_TOKENS", {})
+        headers = {"x-ml-client-id": "cid", "x-ml-client-secret": "sec"}
+        monkeypatch.setattr(server, "_ml_req_headers", lambda: headers)
+        calls = []
+
+        async def fake(method, url, **kw):
+            calls.append(method)
+            if method == "POST":
+                assert kw["data"] == {
+                    "grant_type": "client_credentials",
+                    "client_id": "cid",
+                    "client_secret": "sec",
+                }
+                return httpx.Response(200, json={"access_token": "app", "expires_in": 21600})
+            assert kw["headers"]["Authorization"] == "Bearer app"
+            return httpx.Response(200, json=self._fx("ml_search.json"))
+
+        monkeypatch.setattr(server, "_ml_request", fake)
+        assert json.loads(await server.ml_buscar_anuncios(BuscarMLInput(query="x")))["status"] == "ok"
+        assert json.loads(await server.ml_buscar_anuncios(BuscarMLInput(query="y")))["status"] == "ok"
+        assert calls == ["POST", "GET", "GET"]  # token de app em cache
+
+        headers.clear()
+        headers["x-ml-client-id"] = "${user_config.ml_client_id}"  # opção não preenchida
+        r = json.loads(await server.ml_buscar_anuncios(BuscarMLInput(query="z")))
+        assert r["status"] == "requer_token" and calls == ["POST", "GET", "GET"]
+
+    @pytest.mark.asyncio
+    async def test_http_mode_bad_keys_requer_token(self, monkeypatch):
+        import httpx
+
+        from mcp_brazil_marketplaces import server
+
+        monkeypatch.setattr(server, "_ML_APP_TOKENS", {})
+        monkeypatch.setattr(
+            server, "_ml_req_headers", lambda: {"x-ml-client-id": "cid", "x-ml-client-secret": "errado"}
+        )
+
+        async def fake(method, url, **kw):
+            assert method == "POST"
+            return httpx.Response(400, json={"error": "invalid_client"})
+
+        monkeypatch.setattr(server, "_ml_request", fake)
+        r = json.loads(await server.ml_buscar_anuncios(BuscarMLInput(query="x")))
+        assert r["status"] == "requer_token" and not server._ML_APP_TOKENS
+
 
 class TestAgregador:
     @staticmethod
