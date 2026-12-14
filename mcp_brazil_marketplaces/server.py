@@ -7,11 +7,13 @@ Tools disponíveis:
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
 import random
 import re
+import time
 import uuid
 from datetime import datetime
 from enum import Enum
@@ -1350,7 +1352,10 @@ _ML_SETUP_STEPS = [
     "3. Exporte MCP_BR_ML_ACCESS_TOKEN=<access_token> (vale ~6h).",
     "4. Para renovar sozinho: MCP_BR_ML_CLIENT_ID, MCP_BR_ML_CLIENT_SECRET, MCP_BR_ML_REFRESH_TOKEN "
     "e MCP_BR_ML_TOKEN_FILE=<caminho> (o refresh token é de uso único; o arquivo guarda o novo).",
+    "Servidor remoto (plugin do diretório): rode `claude plugin configure mcp-brazil-marketplaces` "
+    "e informe o Client ID e o Client Secret do seu app; cada pessoa usa as próprias chaves.",
 ]
+_ML_APP_TOKENS: dict[str, tuple[str, float]] = {}
 
 
 def _ml_requer_token(motivo: str = "A API pública de busca do Mercado Livre exige um token OAuth.") -> str:
@@ -1418,24 +1423,78 @@ async def _ml_refresh() -> bool:
     return True
 
 
+def _ml_req_headers():
+    """Headers da requisição HTTP em curso, ou None no stdio (sem requisição HTTP)."""
+    try:
+        req = mcp.get_context().request_context.request
+    except (LookupError, ValueError):
+        return None
+    return getattr(req, "headers", None)
+
+
+def _header(headers, name: str) -> str | None:
+    v = (headers.get(name) or "").strip()
+    return v if v and not v.startswith("${") else None  # placeholder não preenchido = ausente
+
+
+async def _ml_app_token(cid: str, secret: str, force: bool = False) -> str | None:
+    """Token de app (client_credentials) das chaves do próprio usuário, em cache até expirar."""
+    # ponytail: cache em memória sem limite de chaves; só chaves válidas entram, LRU se crescer.
+    key = hashlib.sha256(f"{cid}\0{secret}".encode()).hexdigest()
+    hit = _ML_APP_TOKENS.get(key)
+    if hit and not force and hit[1] > time.monotonic():
+        return hit[0]
+    resp = await _ml_request(
+        "POST",
+        f"{ML_API}/oauth/token",
+        data={"grant_type": "client_credentials", "client_id": cid, "client_secret": secret},
+        headers={"Accept": "application/json"},
+    )
+    data = _safe_dict(resp.json()) if resp.status_code == 200 else {}
+    token = _safe_str(data.get("access_token"))
+    if not token:
+        _ML_APP_TOKENS.pop(key, None)
+        return None
+    ttl = data.get("expires_in") if isinstance(data.get("expires_in"), int) else 21600
+    _ML_APP_TOKENS[key] = (token, time.monotonic() + max(60, ttl - 300))
+    return token
+
+
 async def _ml_api_get(path: str, params: dict | None = None) -> tuple[str, object]:
     """GET autenticado na API ML. Retorna (status, dados|mensagem).
 
     status: ok | requer_token | blocked | removido | erro. Sem token ⇒ requer_token (nunca tenta evadir).
+    No modo HTTP as credenciais vêm só dos headers da requisição: env e token file nunca são usados,
+    para o token de uma pessoa nunca atender outra.
     """
-    _ml_load_tokens()
-    if not _ML_TOKEN_STATE["access"] and not await _ml_refresh():
+    headers = _ml_req_headers()
+    if headers is None:
+        _ml_load_tokens()
+        access = _ML_TOKEN_STATE["access"]
+
+        async def renew():
+            return _ML_TOKEN_STATE["access"] if await _ml_refresh() else None
+    else:
+        access = _header(headers, "x-ml-access-token")
+        cid, secret = _header(headers, "x-ml-client-id"), _header(headers, "x-ml-client-secret")
+
+        async def renew():
+            return await _ml_app_token(cid, secret, force=True) if cid and secret else None
+
+        if not access and cid and secret:
+            access = await _ml_app_token(cid, secret)
+    if not access and not (access := await renew()):
         return "requer_token", None
     for tentativa in (0, 1):
         resp = await _ml_request(
             "GET",
             f"{ML_API}{path}",
             params=params,
-            headers={"Authorization": f"Bearer {_ML_TOKEN_STATE['access']}", "Accept": "application/json"},
+            headers={"Authorization": f"Bearer {access}", "Accept": "application/json"},
         )
         if resp.status_code == 200:
             return "ok", resp.json()
-        if resp.status_code == 401 and tentativa == 0 and await _ml_refresh():
+        if resp.status_code == 401 and tentativa == 0 and (access := await renew()):
             continue
         if resp.status_code == 401:
             return "requer_token", "Token inválido ou expirado."
@@ -1862,8 +1921,20 @@ async def agregador_buscar_ofertas(params: BuscarOfertasInput) -> str:
 
 
 def main() -> None:
-    """Entry point para `mcp-brazil-marketplaces` console_script e `python -m mcp_brazil_marketplaces`."""
-    mcp.run()
+    """Entry point para `mcp-brazil-marketplaces` console_script e `python -m mcp_brazil_marketplaces`.
+
+    MCP_BR_TRANSPORT=streamable-http serve por HTTP (MCP_BR_HOST, MCP_BR_PORT); o padrão é stdio.
+    """
+    if _env("TRANSPORT") == "streamable-http":
+        mcp.settings.host = _env("HOST", "0.0.0.0")
+        mcp.settings.port = _env_int("PORT", 8000, 1, 65535)
+        mcp.settings.stateless_http = True
+        # O FastMCP liga a checagem de Host só para localhost; atrás de proxy público ela daria 421.
+        if mcp.settings.host not in ("127.0.0.1", "localhost", "::1"):
+            mcp.settings.transport_security = None
+        mcp.run("streamable-http")
+    else:
+        mcp.run()
 
 
 if __name__ == "__main__":
