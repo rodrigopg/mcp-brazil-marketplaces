@@ -15,7 +15,11 @@ OLX and Zoom/Buscapé work right after install.
 Mercado Livre requires an app of your own:
 
 1. Create an app at <https://developers.mercadolivre.com.br/> (Minhas aplicações).
-2. Run `claude plugin configure mcp-brazil-marketplaces` and enter the app's **Client ID** and **Client Secret**.
+2. Run this, then enter the app's **Client ID** and **Client Secret**:
+
+   ```bash
+   claude plugin configure mcp-brazil-marketplaces
+   ```
 
 Without keys, the Mercado Livre tools answer `requer_token` with these steps. The other tools still work.
 

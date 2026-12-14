@@ -97,3 +97,11 @@ mcp-brazil-marketplaces < /dev/null  # nao roda; aguarda stdin MCP
 - **`Erro inesperado (id=XXX)`**: ver logs do servidor com mesmo ID; nunca aparece no LLM.
 - **ML retorna sempre lista vazia**: micro-landing detectou. Verificar `MCP_BR_ML_USER_AGENT` não foi sobrescrito.
 - **Latência alta repentina**: rate limit acumulou; verificar `MCP_BR_RATE_LIMIT_MIN_GAP`.
+
+## Instância hospedada (plugin do diretório)
+
+- Host `oracle-ctmz`, container `mcp-brazil-marketplaces` (imagem `mcp-brazil-marketplaces:remote`), `127.0.0.1:18462` → 8000, logs json-file 10 MB × 3.
+- Público via Tailscale Funnel: `https://oracle-ctmz.tail0cf379.ts.net:10000/marketplaces-br/mcp` (porta 443 local é do Traefik; não usar).
+- Redeploy a partir da `main`: `docker build -t mcp-brazil-marketplaces:remote . && docker rm -f mcp-brazil-marketplaces && docker run -d --name mcp-brazil-marketplaces --restart unless-stopped -p 127.0.0.1:18462:8000 --log-opt max-size=10m --log-opt max-file=3 mcp-brazil-marketplaces:remote`
+- Desligar: `sudo tailscale funnel --https=10000 --set-path /marketplaces-br off` e `docker rm -f mcp-brazil-marketplaces`.
+- Mudar a URL quebra quem instalou: exige versão nova do `plugin/.claude-plugin/plugin.json`.

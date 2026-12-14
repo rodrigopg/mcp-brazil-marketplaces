@@ -32,7 +32,7 @@ mcp-brazil-marketplaces
 
 ## Servidor hospedado (plugin do diretório do Claude)
 
-A pasta [`plugin/`](plugin/) é o plugin publicado no diretório do Claude: não tem código, só aponta para o servidor hospedado (`https://oracle-ctmz.tail0cf379.ts.net/marketplaces-br/mcp`). Cada pessoa informa as chaves do próprio app do Mercado Livre com `claude plugin configure mcp-brazil-marketplaces`; elas viajam nos headers `X-ML-Client-Id`/`X-ML-Client-Secret` e o servidor não guarda nada.
+A pasta [`plugin/`](plugin/) é o plugin publicado no diretório do Claude: não tem código, só aponta para o servidor hospedado (`https://oracle-ctmz.tail0cf379.ts.net:10000/marketplaces-br/mcp`). Cada pessoa informa as chaves do próprio app do Mercado Livre com `claude plugin configure mcp-brazil-marketplaces`; elas viajam nos headers `X-ML-Client-Id`/`X-ML-Client-Secret` e o servidor não guarda nada.
 
 Para hospedar o seu:
 
